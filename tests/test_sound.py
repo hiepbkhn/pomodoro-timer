@@ -45,9 +45,7 @@ def test_play_calls_winsound_asynchronously(
     import winsound
 
     calls: list[tuple[str, int]] = []
-    monkeypatch.setattr(
-        winsound, "PlaySound", lambda path, flags: calls.append((path, flags))
-    )
+    monkeypatch.setattr(winsound, "PlaySound", lambda path, flags: calls.append((path, flags)))
     monkeypatch.setattr(sound.paths, "chime_path", lambda: tmp_path / "chime.wav")
     monkeypatch.setattr(sound, "_warned", False)
 

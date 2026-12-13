@@ -82,6 +82,7 @@ def test_quit_saves_state(controller: AppController, monkeypatch) -> None:  # ty
 
     assert paths.state_path().exists()
 
+
 def test_focus_completion_counts_a_pomodoro(controller: AppController) -> None:
     controller._engine.start()
     controller._on_phase_completed(ended_focus())

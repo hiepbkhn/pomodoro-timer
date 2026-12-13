@@ -23,6 +23,7 @@ from pomodoro.settings_dialog import SettingsDialog
 from pomodoro.sound import play_chime
 from pomodoro.stats import StatsStore
 from pomodoro.storage import FileStore
+from pomodoro.timer_window import TimerWindow
 from pomodoro.tray import TrayCallbacks, TrayController
 
 log = logging.getLogger(__name__)
@@ -43,6 +44,7 @@ class AppController(QObject):
         self._config = Config.from_dict(self._settings_store.load())
         self._engine = PomodoroEngine(self._config, parent=self)
         self._stats = StatsStore(parent=self)
+        self._window: TimerWindow | None = None
 
         self._tray = TrayController(self._engine, self._config, self._callbacks(), parent=self)
         self._notifier = Notifier(self._tray.icon, parent=self)
@@ -68,6 +70,7 @@ class AppController(QObject):
 
     def request_quit(self) -> None:
         self._save_state()
+        self._save_window_position()
         self._save_settings()
         self._stats.flush()
         self._tray.hide()
@@ -99,17 +102,71 @@ class AppController(QObject):
         return TrayCallbacks(
             toggle_window=self.toggle_window,
             window_visible=self.window_visible,
+            window_enabled=lambda: self._config.timer_window_enabled and not self._headless,
             open_settings=self.open_settings,
             open_about=self.open_about,
             quit=self.request_quit,
             today_summary=self.today_summary,
         )
 
+    # -- timer window ------------------------------------------------------
+
+    def _ensure_window(self) -> TimerWindow:
+        if self._window is None:
+            self._window = TimerWindow(self._engine, self._config)
+            self._window.visibility_changed.connect(self._on_window_visibility)
+            self._window.position_changed.connect(self._on_window_moved)
+        return self._window
+
     def toggle_window(self) -> None:
-        log.debug("toggle_window requested")
+        if self._headless or not self._config.timer_window_enabled:
+            return
+        window = self._ensure_window()
+        if window.isVisible():
+            window.hide()
+        else:
+            window.show()
+            window.raise_()
+            window.activateWindow()
+
+    def show_window(self) -> None:
+        if self._headless or not self._config.timer_window_enabled:
+            return
+        window = self._ensure_window()
+        window.show()
+        window.raise_()
 
     def window_visible(self) -> bool:
-        return False
+        return self._window is not None and self._window.isVisible()
+
+    def _on_window_visibility(self, _visible: bool) -> None:
+        self._tray.refresh_menu()
+
+    def _on_window_moved(self, position: object) -> None:
+        point = position
+        if hasattr(point, "x"):
+            self._config = self._config.replace_validated(
+                window_pos=(int(point.x()), int(point.y()))  # type: ignore[attr-defined]
+            )
+            self._save_settings()
+
+    def _save_window_position(self) -> None:
+        if self._window is not None and self._window.isVisible():
+            self._on_window_moved(self._window.pos())
+
+    def _sync_window(self, previous: Config) -> None:
+        if not self._config.timer_window_enabled:
+            if self._window is not None:
+                self._window.hide()
+            return
+        if self._window is None:
+            return
+        if (
+            self._config.show_in_taskbar != previous.show_in_taskbar
+            or self._config.timer_window_always_on_top != previous.timer_window_always_on_top
+        ):
+            self._window.set_config(self._config)
+        self._tray.refresh_menu()
 
     def open_settings(self) -> None:
         dialog = SettingsDialog(
@@ -126,8 +183,7 @@ class AppController(QObject):
         QMessageBox.about(
             None,
             "About Pomodoro Timer",
-            f"<b>Pomodoro Timer</b> {__version__}<br>"
-            f"Data folder: <code>{paths.data_dir()}</code>",
+            f"<b>Pomodoro Timer</b> {__version__}<br>Data folder: <code>{paths.data_dir()}</code>",
         )
 
     def today_summary(self) -> str:
@@ -136,10 +192,12 @@ class AppController(QObject):
     # -- configuration -----------------------------------------------------
 
     def apply_config(self, config: Config) -> None:
+        previous = self._config
         self._config = config
         self._engine.apply_config(config)
         self._tray.set_config(config)
         self._save_settings()
+        self._sync_window(previous)
 
     # -- notifications -----------------------------------------------------
 

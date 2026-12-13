@@ -32,6 +32,7 @@ class Calls:
     def callbacks(self) -> TrayCallbacks:
         return TrayCallbacks(
             toggle_window=self._toggle,
+            window_enabled=lambda: True,
             window_visible=lambda: self.window_visible,
             open_settings=self._settings,
             open_about=self._about,

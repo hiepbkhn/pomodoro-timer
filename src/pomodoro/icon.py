@@ -6,8 +6,8 @@ glyph are all drawn with ``QPainter`` so they stay crisp at every DPI.
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
+from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap, QPolygonF
 
 from pomodoro.engine import Phase, Status
 from pomodoro.formatting import tray_minutes
@@ -159,3 +159,53 @@ class IconCache:
 
     def clear(self) -> None:
         self._cache.clear()
+
+
+def media_icon(kind: str, color: QColor, size: int = 18) -> QIcon:
+    """Draw a flat play / pause / skip glyph as a QIcon.
+
+    Windows' native style returns an empty pixmap for some media standard
+    icons, so these are painted explicitly.
+    """
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        unit = size / 18.0
+        if kind == "pause":
+            bar_w = 4.0 * unit
+            bar_h = 12.0 * unit
+            top = (size - bar_h) / 2
+            left = (size - (2 * bar_w + 3 * unit)) / 2
+            painter.drawRoundedRect(QRectF(left, top, bar_w, bar_h), unit, unit)
+            painter.drawRoundedRect(QRectF(left + bar_w + 3 * unit, top, bar_w, bar_h), unit, unit)
+        elif kind == "skip":
+            bar_w = 3.0 * unit
+            left = 3.0 * unit
+            top = 3.0 * unit
+            height = size - 6.0 * unit
+            triangle = QPolygonF(
+                [
+                    QPointF(left, top),
+                    QPointF(left + 8.0 * unit, size / 2),
+                    QPointF(left, top + height),
+                ]
+            )
+            painter.drawPolygon(triangle)
+            painter.drawRoundedRect(QRectF(size - 5.0 * unit, top, bar_w, height), unit, unit)
+        else:  # play
+            painter.drawPolygon(
+                QPolygonF(
+                    [
+                        QPointF(5.0 * unit, 3.0 * unit),
+                        QPointF(size - 4.0 * unit, size / 2),
+                        QPointF(5.0 * unit, size - 3.0 * unit),
+                    ]
+                )
+            )
+    finally:
+        painter.end()
+    return QIcon(pixmap)

@@ -32,6 +32,7 @@ class TrayCallbacks:
 
     toggle_window: Callable[[], None]
     window_visible: Callable[[], bool]
+    window_enabled: Callable[[], bool]
     open_settings: Callable[[], None]
     open_about: Callable[[], None]
     quit: Callable[[], None]
@@ -263,7 +264,12 @@ class TrayController(QObject):
         self._reset_action.setVisible(phase is not Phase.IDLE)
         self._reset_cycle_action.setVisible(session.completed_focus > 0)
         self._window_action.setChecked(self._cb.window_visible())
+        self._window_action.setEnabled(self._cb.window_enabled())
         self._today_action.setText(self._cb.today_summary())
+
+    def refresh_menu(self) -> None:
+        """Re-sync menu labels/enablement (used when the window is shown/hidden)."""
+        self._sync_menu()
 
     def _ensure_visible(self) -> None:
         if not self.icon.isVisible() and QSystemTrayIcon.isSystemTrayAvailable():

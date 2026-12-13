@@ -54,8 +54,7 @@ def build_message(
         if long:
             return (
                 "Focus session complete",
-                f"Take a {break_minutes}-minute long break - "
-                f"{completed_focus} pomodoros done.",
+                f"Take a {break_minutes}-minute long break - {completed_focus} pomodoros done.",
             )
         return ("Focus session complete", f"Take a {break_minutes}-minute break.")
 

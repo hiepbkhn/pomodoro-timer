@@ -103,9 +103,7 @@ def test_reset_defaults_rewrites_widgets(make_dialog, monkeypatch) -> None:  # t
     from PyQt6.QtWidgets import QMessageBox
 
     dialog = make_dialog(Config(focus_min=50))
-    monkeypatch.setattr(
-        QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes
-    )
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
     dialog._reset_defaults()
     assert dialog.values() == Config()
 

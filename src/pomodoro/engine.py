@@ -468,3 +468,20 @@ def _parse_when(value: object) -> datetime | None:
     if parsed.tzinfo is None:
         parsed = parsed.astimezone()
     return parsed
+
+
+def toggle(engine: PomodoroEngine) -> None:
+    """Start, pause, or resume depending on the current state.
+
+    Shared by the tray menu action and the timer window button so both behave
+    identically.
+    """
+    session = engine.session()
+    if session.status is Status.RUNNING:
+        engine.pause()
+    elif session.status is Status.PAUSED:
+        engine.resume()
+    elif session.phase is Phase.IDLE:
+        engine.start(Phase.FOCUS)
+    else:
+        engine.start(session.phase)
