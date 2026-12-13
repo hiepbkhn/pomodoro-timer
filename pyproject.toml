@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pomodoro-timer"
-version = "0.1.0"
+version = "1.0.0"
 description = "A minimalist Pomodoro timer for the Windows system tray"
 readme = "README.md"
 requires-python = ">=3.11"

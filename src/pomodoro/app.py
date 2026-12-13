@@ -181,9 +181,7 @@ class AppController(QObject):
         if self._config.timer_window_enabled and not self._headless:
             self.show_window()
         else:
-            self._notifier.notify(
-                "Pomodoro timer", "Already running in the notification area."
-            )
+            self._notifier.notify("Pomodoro timer", "Already running in the notification area.")
 
     def _on_window_visibility(self, _visible: bool) -> None:
         self._tray.refresh_menu()
