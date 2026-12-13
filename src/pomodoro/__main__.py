@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import sys
 
+from pomodoro.app import main
 
-def main(argv: list[str] | None = None) -> int:
-    """Run the application. Returns the process exit code."""
-    return 0
+__all__ = ["main"]
 
 
 if __name__ == "__main__":
