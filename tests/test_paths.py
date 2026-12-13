@@ -23,9 +23,7 @@ def test_directories_are_created(data_dir: Path) -> None:
     assert paths.sound_dir().is_dir()
 
 
-def test_reset_cache_uses_new_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_reset_cache_uses_new_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(paths.DATA_DIR_ENV, str(tmp_path / "one"))
     paths.reset_cache()
     assert paths.data_dir() == tmp_path / "one"
@@ -38,7 +36,8 @@ def test_reset_cache_uses_new_env(
 def test_logging_writes_rotating_file(data_dir: Path) -> None:
     logger = logging_setup.install_logging()
     logger.info("hello from test")
-    logging.shutdown()
+    for handler in logging.getLogger().handlers:
+        handler.flush()
     log_file = paths.log_dir() / "app.log"
     assert log_file.exists()
     assert "hello from test" in log_file.read_text(encoding="utf-8")
@@ -51,9 +50,7 @@ def test_logging_is_configured_once(data_dir: Path) -> None:
     assert list(logging.getLogger().handlers) == first
 
 
-def test_debug_level_env(
-    data_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_debug_level_env(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POMODORO_DEBUG", "1")
     logging_setup.install_logging()
     assert logging.getLogger().level == logging.DEBUG
@@ -66,7 +63,8 @@ def test_excepthook_logs_without_app(data_dir: Path) -> None:
         raise RuntimeError("boom")
     except RuntimeError:
         sys.excepthook(*sys.exc_info())
-    logging.shutdown()
+    for handler in logging.getLogger().handlers:
+        handler.flush()
     text = (paths.log_dir() / "app.log").read_text(encoding="utf-8")
     assert "boom" in text
 

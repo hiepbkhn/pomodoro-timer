@@ -22,7 +22,7 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 
 
 @pytest.fixture(autouse=True)
-def _isolate_logging() -> Iterator[None]:
+def _isolate_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Keep logging/excepthook state from leaking between tests."""
     root = logging.getLogger()
     saved_handlers = list(root.handlers)
@@ -30,6 +30,8 @@ def _isolate_logging() -> Iterator[None]:
     logging_setup._configured = False
     logging_setup._hook_installed = False
     logging_setup._dialog_shown = False
+    # Never open a real (even non-modal) dialog during tests.
+    monkeypatch.setattr(logging_setup, "_show_error_dialog", lambda exc: None)
     yield
     for handler in list(root.handlers):
         if handler not in saved_handlers:

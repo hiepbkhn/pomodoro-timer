@@ -8,12 +8,16 @@ import os
 import sys
 import types
 
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QMessageBox
+
 from pomodoro import paths
 
 _FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
 _configured = False
 _hook_installed = False
 _dialog_shown = False
+_error_box: QMessageBox | None = None
 
 
 def install_logging() -> logging.Logger:
@@ -60,9 +64,7 @@ def install_excepthook() -> None:
         tb: types.TracebackType | None,
     ) -> None:
         global _dialog_shown
-        logging.getLogger("pomodoro").exception(
-            "Unhandled exception", exc_info=(exc_type, exc, tb)
-        )
+        logging.getLogger("pomodoro").exception("Unhandled exception", exc_info=(exc_type, exc, tb))
         if not _dialog_shown:
             _dialog_shown = True
             _show_error_dialog(exc)
@@ -73,17 +75,27 @@ def install_excepthook() -> None:
 
 
 def _show_error_dialog(exc: BaseException) -> None:
-    """Best-effort error dialog; imported lazily so tests stay head-less."""
+    """Best-effort, non-blocking error dialog.
+
+    ``QMessageBox.critical()`` would spin a nested event loop, which deadlocks
+    any caller that is already inside one. ``open()`` keeps the app responsive
+    and never blocks the reporting path.
+    """
+    global _error_box
     try:
         from PyQt6.QtWidgets import QApplication, QMessageBox
 
         if QApplication.instance() is None:
             return
-        QMessageBox.critical(
-            None,
+        box = QMessageBox(
+            QMessageBox.Icon.Critical,
             "Pomodoro Timer",
             f"An unexpected error occurred:\n\n{exc}\n\nDetails were written to\n"
             f"{paths.log_dir() / 'app.log'}",
         )
+        box.setStandardButtons(QMessageBox.StandardButton.Ok)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        _error_box = box
+        box.open()
     except Exception:  # pragma: no cover - never fail while reporting failure
         logging.getLogger("pomodoro").debug("Could not show error dialog", exc_info=True)

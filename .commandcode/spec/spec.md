@@ -146,18 +146,21 @@ class Phase(Enum):
     SHORT_BREAK = "short_break"
     LONG_BREAK = "long_break"
 
+
 class Status(Enum):
-    STOPPED = "stopped"   # not started or reset
+    STOPPED = "stopped"  # not started or reset
     RUNNING = "running"
-    PAUSED  = "paused"
+    PAUSED = "paused"
+
 
 @dataclass(frozen=True)
 class Session:
     phase: Phase
     status: Status
-    duration_s: int        # total for this phase
-    remaining_s: float     # >= 0
-    completed_focus: int   # focus sessions finished in the current cycle (0..interval-1)
+    duration_s: int  # total for this phase
+    remaining_s: float  # >= 0
+    completed_focus: int  # focus sessions finished in the current cycle (0..interval-1)
+
 
 @dataclass(frozen=True)
 class Config:
@@ -165,8 +168,8 @@ class Config:
     short_break_min: int = 5
     long_break_min: int = 15
     long_break_interval: int = 4
-    auto_start_breaks: bool = True     # break starts automatically after focus ends
-    auto_start_focus: bool = False     # focus starts automatically after break ends
+    auto_start_breaks: bool = True  # break starts automatically after focus ends
+    auto_start_focus: bool = False  # focus starts automatically after break ends
     sound_enabled: bool = True
     notifications_enabled: bool = True
     show_tray_minutes: bool = True
@@ -174,7 +177,7 @@ class Config:
     timer_window_always_on_top: bool = True
     show_in_taskbar: bool = False
     start_minimized: bool = False
-    theme: str = "system"              # "system" | "light" | "dark"
+    theme: str = "system"  # "system" | "light" | "dark"
     close_to_tray: bool = True
 ```
 
@@ -375,14 +378,18 @@ pomodoro/
 ```python
 class PomodoroEngine(QObject):
     # signals
-    ticked = pyqtSignal(Session)                 # ~4 Hz while running
-    phase_changed = pyqtSignal(Phase, Phase)     # (old, new) — emitted once per transition
-    phase_completed = pyqtSignal(Session)        # emitted before phase_changed, only on natural expiry
+    ticked = pyqtSignal(Session)  # ~4 Hz while running
+    phase_changed = pyqtSignal(Phase, Phase)  # (old, new) — emitted once per transition
+    phase_completed = pyqtSignal(Session)  # emitted before phase_changed, only on natural expiry
     status_changed = pyqtSignal(Status)
 
-    def __init__(self, config: Config, clock: Callable[[], float] = time.monotonic,
-                 timer_factory: Callable[[], QTimer] | None = None,
-                 parent: QObject | None = None) -> None: ...
+    def __init__(
+        self,
+        config: Config,
+        clock: Callable[[], float] = time.monotonic,
+        timer_factory: Callable[[], QTimer] | None = None,
+        parent: QObject | None = None,
+    ) -> None: ...
 
     # lifecycle
     def start(self, phase: Phase = Phase.FOCUS) -> None: ...

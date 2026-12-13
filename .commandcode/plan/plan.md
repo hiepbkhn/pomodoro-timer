@@ -69,8 +69,12 @@ Notes:
   ```python
   from __future__ import annotations
   import sys
+
+
   def main(argv: list[str] | None = None) -> int:
       return 0
+
+
   if __name__ == "__main__":
       raise SystemExit(main(sys.argv[1:]))
   ```
@@ -231,6 +235,7 @@ def _elapsed(self) -> float:
     if self._status is Status.RUNNING:
         return self._elapsed_before_pause_s + (self._clock() - self._base_clock)
     return self._elapsed_before_pause_s
+
 
 def remaining_s(self) -> float:
     return max(0.0, self._duration_s - self._elapsed())
