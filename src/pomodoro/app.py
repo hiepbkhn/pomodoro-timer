@@ -18,6 +18,8 @@ from pomodoro.engine import Phase, PomodoroEngine, Session, Status
 from pomodoro.formatting import format_clock
 from pomodoro.icon import render_pixmap
 from pomodoro.logging_setup import install_excepthook, install_logging
+from pomodoro.notifications import Event, Notifier, build_message, transition_event
+from pomodoro.sound import play_chime
 from pomodoro.storage import FileStore
 from pomodoro.tray import TrayCallbacks, TrayController
 
@@ -40,6 +42,7 @@ class AppController(QObject):
         self._engine = PomodoroEngine(self._config, parent=self)
 
         self._tray = TrayController(self._engine, self._config, self._callbacks(), parent=self)
+        self._notifier = Notifier(self._tray.icon, parent=self)
 
         self._state_timer = QTimer(self)
         self._state_timer.setInterval(STATE_FLUSH_MS)
@@ -47,6 +50,7 @@ class AppController(QObject):
 
         self._engine.phase_changed.connect(lambda *_: self._save_state())
         self._engine.status_changed.connect(lambda *_: self._save_state())
+        self._engine.phase_completed.connect(self._on_phase_completed)
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -54,6 +58,9 @@ class AppController(QObject):
         self._offer_restore()
         self._tray.show()
         self._state_timer.start()
+        if not (self._headless or self._config.start_minimized):
+            title, body = build_message(Event.TRAY_RESTORE)
+            self._notifier.notify(title, body)
         log.info("started (headless=%s, config=%s)", self._headless, self._config)
 
     def request_quit(self) -> None:
@@ -113,6 +120,30 @@ class AppController(QObject):
 
     def today_summary(self) -> str:
         return "Today: no pomodoros yet"
+
+    # -- notifications -----------------------------------------------------
+
+    def _on_phase_completed(self, ended: Session) -> None:
+        """Notify + chime after the tray has already redrawn the new phase."""
+        current = self._engine.session()
+        event = transition_event(ended.phase, current)
+        if event is not None and self._config.notifications_enabled:
+            title, body = build_message(
+                event,
+                config=self._config,
+                completed_focus=self._engine.completed_focus,
+                next_session=current,
+            )
+            self._notifier.notify(title, body)
+
+        play_chime(self._config.sound_enabled)
+
+    def test_notification(self) -> None:
+        title, body = build_message(Event.TRAY_RESTORE)
+        self._notifier.notify(title, body)
+
+    def test_sound(self) -> None:
+        play_chime(True)
 
     # -- engine glue -------------------------------------------------------
 

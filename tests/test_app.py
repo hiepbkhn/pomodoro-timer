@@ -1,0 +1,83 @@
+"""Integration tests for the app wiring (no real tray or audio)."""
+
+from __future__ import annotations
+
+import pytest
+from PyQt6.QtWidgets import QApplication
+
+from pomodoro import app as app_mod
+from pomodoro.app import AppController
+from pomodoro.config import Config
+from pomodoro.engine import Phase, Session, Status
+
+
+@pytest.fixture()
+def controller(qapp, data_dir, monkeypatch):  # type: ignore[no-untyped-def]
+    chimes: list[bool] = []
+    monkeypatch.setattr(app_mod, "play_chime", lambda enabled: chimes.append(enabled))
+    app = QApplication.instance()
+    assert app is not None
+    ctl = AppController(app, headless=True)
+    ctl._chimes = chimes  # type: ignore[attr-defined]
+    notified: list[tuple[str, str]] = []
+    monkeypatch.setattr(ctl._notifier, "notify", lambda t, b: notified.append((t, b)))
+    ctl._notified = notified  # type: ignore[attr-defined]
+    return ctl
+
+
+def ended_focus() -> Session:
+    return Session(Phase.FOCUS, Status.RUNNING, 1500, 0.0, 1)
+
+
+def test_startup_uses_defaults(controller: AppController) -> None:
+    assert controller._config == Config()
+
+
+def test_phase_completion_notifies_and_chimes(controller: AppController) -> None:
+    controller._engine.start()
+    controller._on_phase_completed(ended_focus())
+    assert len(controller._notified) == 1  # type: ignore[attr-defined]
+    assert controller._chimes == [True]  # type: ignore[attr-defined]
+
+
+def test_notifications_can_be_disabled(controller: AppController) -> None:
+    controller._config = Config(notifications_enabled=False)
+    controller._engine.apply_config(controller._config)
+    controller._engine.start()
+    controller._on_phase_completed(ended_focus())
+    assert controller._notified == []  # type: ignore[attr-defined]
+    assert controller._chimes == [True]  # type: ignore[attr-defined]
+
+
+def test_sound_can_be_disabled(controller: AppController) -> None:
+    controller._config = Config(sound_enabled=False)
+    controller._engine.apply_config(controller._config)
+    controller._engine.start()
+    controller._on_phase_completed(ended_focus())
+    assert controller._chimes == [False]  # type: ignore[attr-defined]
+
+
+def test_settings_and_state_round_trip(controller: AppController, data_dir) -> None:  # type: ignore[no-untyped-def]
+    controller._config = Config(focus_min=42)
+    controller._engine.apply_config(controller._config)
+    controller._engine.start()
+    controller._save_state()
+    controller._save_settings()
+
+    reloaded = AppController(QApplication.instance(), headless=True)  # type: ignore[arg-type]
+    reloaded._offer_restore()
+    assert reloaded._config.focus_min == 42
+    assert reloaded._engine.phase is Phase.FOCUS
+    assert reloaded._engine.status is Status.PAUSED
+    assert reloaded._engine.session().remaining_s > 0
+
+
+def test_quit_saves_state(controller: AppController, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    controller._engine.start()
+    quit_calls: list[int] = []
+    monkeypatch.setattr(controller._app, "quit", lambda: quit_calls.append(1))
+    controller.request_quit()
+    assert quit_calls == [1]
+    from pomodoro import paths
+
+    assert paths.state_path().exists()
