@@ -19,7 +19,9 @@ from pomodoro.formatting import format_clock
 from pomodoro.icon import render_pixmap
 from pomodoro.logging_setup import install_excepthook, install_logging
 from pomodoro.notifications import Event, Notifier, build_message, transition_event
+from pomodoro.settings_dialog import SettingsDialog
 from pomodoro.sound import play_chime
+from pomodoro.stats import StatsStore
 from pomodoro.storage import FileStore
 from pomodoro.tray import TrayCallbacks, TrayController
 
@@ -40,6 +42,7 @@ class AppController(QObject):
         self._state_store = FileStore(paths.state_path())
         self._config = Config.from_dict(self._settings_store.load())
         self._engine = PomodoroEngine(self._config, parent=self)
+        self._stats = StatsStore(parent=self)
 
         self._tray = TrayController(self._engine, self._config, self._callbacks(), parent=self)
         self._notifier = Notifier(self._tray.icon, parent=self)
@@ -66,6 +69,7 @@ class AppController(QObject):
     def request_quit(self) -> None:
         self._save_state()
         self._save_settings()
+        self._stats.flush()
         self._tray.hide()
         self._app.quit()
 
@@ -108,7 +112,15 @@ class AppController(QObject):
         return False
 
     def open_settings(self) -> None:
-        log.debug("open_settings requested")
+        dialog = SettingsDialog(
+            self._config,
+            on_apply=self.apply_config,
+            test_notification=self.test_notification,
+            test_sound=self.test_sound,
+            current_phase=self._engine.phase,
+        )
+        dialog.exec()
+        dialog.deleteLater()
 
     def open_about(self) -> None:
         QMessageBox.about(
@@ -119,12 +131,25 @@ class AppController(QObject):
         )
 
     def today_summary(self) -> str:
-        return "Today: no pomodoros yet"
+        return self._stats.summary_line()
+
+    # -- configuration -----------------------------------------------------
+
+    def apply_config(self, config: Config) -> None:
+        self._config = config
+        self._engine.apply_config(config)
+        self._tray.set_config(config)
+        self._save_settings()
 
     # -- notifications -----------------------------------------------------
 
     def _on_phase_completed(self, ended: Session) -> None:
-        """Notify + chime after the tray has already redrawn the new phase."""
+        """Notify + chime + count, after the tray has redrawn the new phase."""
+        if ended.phase is Phase.FOCUS:
+            self._stats.add_focus(ended.duration_s)
+        elif ended.phase in (Phase.SHORT_BREAK, Phase.LONG_BREAK):
+            self._stats.add_break(ended.duration_s)
+
         current = self._engine.session()
         event = transition_event(ended.phase, current)
         if event is not None and self._config.notifications_enabled:

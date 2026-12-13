@@ -81,3 +81,29 @@ def test_quit_saves_state(controller: AppController, monkeypatch) -> None:  # ty
     from pomodoro import paths
 
     assert paths.state_path().exists()
+
+def test_focus_completion_counts_a_pomodoro(controller: AppController) -> None:
+    controller._engine.start()
+    controller._on_phase_completed(ended_focus())
+    assert controller._stats.completed == 1
+    assert "1 pomodoro" in controller.today_summary()
+
+
+def test_break_completion_tracks_break_time(controller: AppController) -> None:
+    controller._engine.start(Phase.SHORT_BREAK)
+    ended = Session(Phase.SHORT_BREAK, Status.RUNNING, 300, 0.0, 0)
+    controller._on_phase_completed(ended)
+    assert controller._stats.completed == 0
+    assert controller._stats.flush()
+
+
+def test_apply_config_persists_and_reaches_tray(controller: AppController) -> None:
+    controller.apply_config(Config(focus_min=33, theme="dark"))
+    assert controller._engine.config.focus_min == 33
+    assert controller._tray._config.focus_min == 33
+    from pomodoro import paths
+    from pomodoro.config import Config as C
+    from pomodoro.storage import FileStore
+
+    stored = C.from_dict(FileStore(paths.settings_path()).load())
+    assert stored.focus_min == 33
