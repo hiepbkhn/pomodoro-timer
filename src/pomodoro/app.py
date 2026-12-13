@@ -10,16 +10,19 @@ from typing import Final
 
 from PyQt6.QtCore import QObject, QTimer
 from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon, QWidget
 
-from pomodoro import __version__, paths
+from pomodoro import __version__, autostart, paths
+from pomodoro.about import AboutDialog
 from pomodoro.config import Config
-from pomodoro.engine import Phase, PomodoroEngine, Session, Status
+from pomodoro.engine import Phase, PomodoroEngine, Session, Status, toggle
 from pomodoro.formatting import format_clock
+from pomodoro.hotkeys import HotkeyFilter
 from pomodoro.icon import render_pixmap
 from pomodoro.logging_setup import install_excepthook, install_logging
 from pomodoro.notifications import Event, Notifier, build_message, transition_event
 from pomodoro.settings_dialog import SettingsDialog
+from pomodoro.single_instance import SingleInstance
 from pomodoro.sound import play_chime
 from pomodoro.stats import StatsStore
 from pomodoro.storage import FileStore
@@ -34,10 +37,16 @@ STATE_FLUSH_MS: Final[int] = 30_000
 class AppController(QObject):
     """Owns the long-lived objects and the quit flow."""
 
-    def __init__(self, app: QApplication, headless: bool = False) -> None:
+    def __init__(
+        self,
+        app: QApplication,
+        headless: bool = False,
+        single: SingleInstance | None = None,
+    ) -> None:
         super().__init__()
         self._app = app
         self._headless = headless
+        self._single = single
 
         self._settings_store = FileStore(paths.settings_path(), Config().to_dict())
         self._state_store = FileStore(paths.state_path())
@@ -57,12 +66,36 @@ class AppController(QObject):
         self._engine.status_changed.connect(lambda *_: self._save_state())
         self._engine.phase_completed.connect(self._on_phase_completed)
 
+        self._hotkey_host = QWidget()
+        self._hotkey_host.setWindowTitle("Pomodoro Timer")
+        self._hotkeys = HotkeyFilter(self._hotkey_host, parent=self)
+        self._hotkeys.toggled.connect(lambda: toggle(self._engine))
+        self._hotkeys.skipped.connect(lambda: self._engine.skip())
+        self._hotkeys.resumed.connect(self._engine.recheck)
+        if single is not None:
+            single.activated.connect(self._on_second_instance)
+
     # -- lifecycle ---------------------------------------------------------
 
     def start(self) -> None:
         self._offer_restore()
         self._tray.show()
         self._state_timer.start()
+        self._hotkeys.install(self._config.hotkeys_enabled)
+        if self._hotkeys.unavailable:
+            log.info("unavailable hotkeys: %s", sorted(self._hotkeys.unavailable))
+        self._app.installNativeEventFilter(self._hotkeys)
+
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            log.warning("Notification area unavailable; falling back to the window")
+            self.show_window(force=True)
+            QMessageBox.warning(
+                None,
+                "Pomodoro Timer",
+                "The notification area is unavailable.\n\n"
+                "The timer window is shown instead. Right-click it for options.",
+            )
+
         if not (self._headless or self._config.start_minimized):
             title, body = build_message(Event.TRAY_RESTORE)
             self._notifier.notify(title, body)
@@ -73,6 +106,10 @@ class AppController(QObject):
         self._save_window_position()
         self._save_settings()
         self._stats.flush()
+        self._hotkeys.uninstall()
+        self._app.removeNativeEventFilter(self._hotkeys)
+        if self._single is not None:
+            self._single.close()
         self._tray.hide()
         self._app.quit()
 
@@ -129,8 +166,8 @@ class AppController(QObject):
             window.raise_()
             window.activateWindow()
 
-    def show_window(self) -> None:
-        if self._headless or not self._config.timer_window_enabled:
+    def show_window(self, force: bool = False) -> None:
+        if self._headless or not (self._config.timer_window_enabled or force):
             return
         window = self._ensure_window()
         window.show()
@@ -138,6 +175,15 @@ class AppController(QObject):
 
     def window_visible(self) -> bool:
         return self._window is not None and self._window.isVisible()
+
+    def _on_second_instance(self) -> None:
+        log.info("Second instance launched; surfacing")
+        if self._config.timer_window_enabled and not self._headless:
+            self.show_window()
+        else:
+            self._notifier.notify(
+                "Pomodoro timer", "Already running in the notification area."
+            )
 
     def _on_window_visibility(self, _visible: bool) -> None:
         self._tray.refresh_menu()
@@ -169,22 +215,21 @@ class AppController(QObject):
         self._tray.refresh_menu()
 
     def open_settings(self) -> None:
+        supported = autostart.is_supported()
         dialog = SettingsDialog(
             self._config,
             on_apply=self.apply_config,
             test_notification=self.test_notification,
             test_sound=self.test_sound,
             current_phase=self._engine.phase,
+            autostart_get=autostart.is_enabled if supported else None,
+            autostart_set=lambda value: autostart.set_enabled(value),
         )
         dialog.exec()
         dialog.deleteLater()
 
     def open_about(self) -> None:
-        QMessageBox.about(
-            None,
-            "About Pomodoro Timer",
-            f"<b>Pomodoro Timer</b> {__version__}<br>Data folder: <code>{paths.data_dir()}</code>",
-        )
+        AboutDialog().exec()
 
     def today_summary(self) -> str:
         return self._stats.summary_line()
@@ -256,6 +301,11 @@ def main(argv: list[str] | None = None) -> int:
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(QIcon(render_pixmap(Phase.FOCUS, Status.RUNNING, 0.35, 25, 64)))
 
-    controller = AppController(app, headless=args.headless)
+    single = SingleInstance()
+    if not single.try_start():
+        log.info("exiting: another instance owns the timer")
+        return 0
+
+    controller = AppController(app, headless=args.headless, single=single)
     controller.start()
     return app.exec()

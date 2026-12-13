@@ -108,3 +108,48 @@ def test_apply_config_persists_and_reaches_tray(controller: AppController) -> No
 
     stored = C.from_dict(FileStore(paths.settings_path()).load())
     assert stored.focus_min == 33
+
+
+def test_toggle_window_respects_config(controller: AppController) -> None:
+    controller._headless = False
+    controller._config = Config(timer_window_enabled=False)
+    controller.toggle_window()
+    assert not controller.window_visible()
+
+
+def test_toggle_window_creates_and_hides(controller: AppController) -> None:
+    controller._headless = False
+    assert not controller.window_visible()
+    controller.toggle_window()
+    assert controller.window_visible()
+    assert controller._window is not None
+    controller.toggle_window()
+    assert not controller.window_visible()
+
+
+def test_second_instance_surfaces_the_window(controller: AppController) -> None:
+    controller._headless = False
+    controller._on_second_instance()
+    assert controller.window_visible()
+
+
+def test_headless_never_shows_the_window(controller: AppController) -> None:
+    controller._headless = False
+    controller._on_second_instance()
+    controller._window.hide()
+    controller._headless = True
+    controller.show_window()
+    assert not controller.window_visible()
+
+
+def test_window_position_is_persisted(controller: AppController) -> None:
+    controller._headless = False
+    from pomodoro import paths
+    from pomodoro.storage import FileStore
+
+    controller.show_window()
+    assert controller._window is not None
+    controller._window.move(123, 45)
+    controller._on_window_moved(controller._window.pos())
+    stored = FileStore(paths.settings_path()).load()
+    assert stored["window_pos"] == [123, 45]
