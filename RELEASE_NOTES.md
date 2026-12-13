@@ -6,7 +6,7 @@
 |---|---|
 | File | `dist\PomodoroTimer.exe` |
 | Size | 34.5 MB (onefile, target < 45 MB) |
-| SHA-256 | `2EDBDA725F0492A42F8531CC81A3531842C2F8C192058D7AC99150593B3195CB` |
+| SHA-256 | `119C1F152A2CA04D0CA32E72870615DE6164C71CCB90E5CCF0BFFC212C56C489` |
 | Version resource | `FileDescription=Pomodoro Timer - tray focus timer`, `ProductName=Pomodoro Timer`, `FileVersion=1.0.0` |
 
 Rebuild with `.\build.ps1 -Clean` (onefile) or `.\build.ps1 -Onedir` (folder).
